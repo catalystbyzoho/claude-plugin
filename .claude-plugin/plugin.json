@@ -1,7 +1,7 @@
 {
   "name": "catalyst-by-zoho",
   "description": "Official Claude Code plugin for Catalyst by Zoho — full-stack serverless cloud platform. With Skills that covers all services, SDKs, CLI, architecture patterns, pricing, migration guides, and Zoho MCP tool-based resource management.",
-  "version": "0.0.1",
+  "version": "0.0.2",
   "author": {
     "name": "Catalyst by Zoho",
     "url": "https://catalyst.zoho.com/"
