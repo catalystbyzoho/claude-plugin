@@ -1,6 +1,6 @@
 # CLI Command Reference
 
-Complete reference for the Catalyst CLI (`catalyst` / `zcatalyst`). For official docs see: https://docs.catalyst.zoho.com/en/cli/v1/cli-command-reference/
+Complete reference for the Catalyst CLI. The `zcatalyst-cli` npm package installs a single binary, `catalyst`. For official docs see: https://docs.catalyst.zoho.com/en/cli/v1/cli-command-reference/
 
 ---
 
