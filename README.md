@@ -26,7 +26,12 @@ The skills are modularised — instead of one monolithic skill, each Catalyst se
 | `catalyst-slate` | Slate — Git-based frontend hosting for React, Next.js, Vue, Angular, Svelte, Astro, and more |
 | `catalyst-authentication` | Authentication — login/signup, ZAID, Web SDK auth flows, Security Rules, and OAuth via Connections |
 | `catalyst-sdk` | SDKs — initialization and method reference for Node.js, Web, Python, Java, Android, iOS, and Flutter |
-| `catalyst-zia` | Zia Services and QuickML — OCR, Face Analytics, Text Analytics, Object Detection, Barcode Reader, Content Moderation, and AutoML |
+| `catalyst-zia` | Zia Services — OCR, Face Analytics, Text Analytics, Object Detection, Barcode Reader, and Content Moderation via pre-trained AI APIs |
+| `catalyst-quickml` | QuickML — no/low-code ML pipelines, AutoML, prediction endpoints, Generative AI, LLM Serving, and RAG |
+| `catalyst-datastreams` | Data Streams — real-time publish/subscribe channels over WebSocket, token pairs, and subscribers |
+| `catalyst-job-scheduling` | Job Scheduling — job pools, immediate/background jobs, and crons running Job functions, Webhooks, Circuits, and AppSail |
+| `catalyst-signals` | Signals — event bus for event-driven architectures: publishers, rules, filtering, and targets (webhooks, functions, circuits) |
+| `catalyst-smartbrowz` | SmartBrowz — headless browsers (Puppeteer/Playwright/Selenium), Browser Logic, and PDF & screenshot generation |
 | `catalyst-pricing` | Pricing — free tier limits, pay-as-you-go rates, GB-seconds calculation, and cost estimation |
 | `catalyst-zoho-mcp` | Zoho MCP — manage Catalyst infrastructure (tables, buckets, cache) via `CatalystbyZoho_*` MCP tools using natural language |
 

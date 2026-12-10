@@ -1,8 +1,8 @@
 ---
 name: catalyst-by-zoho
-description: "Expert coding assistant for Catalyst by Zoho — Zoho's full-stack serverless cloud platform. Use for any question about Catalyst services, CLI, SDKs, architecture, pricing, or Zoho MCP tool-based infrastructure management."
+description: "Expert coding assistant for Catalyst by Zoho — Zoho's full-stack cloud platform. Use for any question about Catalyst services, CLI, SDKs, architecture, pricing, or Zoho MCP tool-based infrastructure management."
 metadata:
-  version: "2.1.0"
+  version: "2.3.1"
 ---
 
 # Catalyst by Zoho — Skill Index
@@ -13,11 +13,9 @@ This is the routing layer. Load the most specific matching skill — do not answ
 
 ## Philosophy
 
-- **Prefer MCP over asking — for *resource* IDs, not for the org/project itself.** If the `ZohoMCP_*` meta-tools are available, use them to fetch table IDs, ZAIDs, bucket names, etc. (the `CatalystbyZoho_*` operations are invoked *through* them — see below); never ask the user to copy those from the console.
-- **🔒 NEVER assume the org or project.** The active org/project must always be *resolved* from an authoritative source (`.catalystrc`, or an MCP list the user confirms) — never guessed, inferred from the directory name, carried over from a past session, or auto-picked because "only one showed up." A single project in the list is **not** permission to select it silently — confirm it. **If no project is initialized (`.catalystrc` absent) or the project cannot be resolved, STOP and ask the user which project (and org) to work in** before any CLI command, MCP resource call, scaffold, or deploy. This is the one place the "prefer MCP over asking" default does not apply — see the Golden Rule in `skills/catalyst-basics/references/preflight.md`.
-- **Default to Development (via Local first).** Iterate against Local, then deploy to the Development environment — never target Production unless the user explicitly says "production" or "deploy to prod". Production is reached only by migrating a verified Development setup up, not by direct deploys or resource creation.
+- **Prefer MCP over asking.** If `CatalystbyZoho_*` tools are available, use them. Never ask the user to copy IDs from the console.
+- **Default to Development.** Always target the Development environment unless the user explicitly says "production" or "deploy to prod".
 - **"Build an app" means Slate + Function by default.** When a user says "build an app", "create an app", or "make a simple app" without specifying backend-only, the default output is a **Slate frontend + Advanced I/O function backend**. Do NOT build only a function and call it an app. If the user's intent is clearly backend-only (e.g. "build an API", "write a function"), skip Slate.
-- **Local-first: serve and test before you deploy.** Catalyst has three environments — **Local** (the dev machine), **Development** (remote sandbox), and **Production** (remote, live). For any component you run yourself (Functions, AppSail, Slate), always **`catalyst serve` and test locally first**, then `catalyst deploy` to Development, and only migrate up to Production once Development is verified. Never deploy freshly written or changed serve-able code to Development without a local serve + test pass first, unless the user explicitly says to skip it. Local is coupled to Development (managed-service calls like Data Store/Stratus proxy to Development). The canonical model + loop lives in `skills/catalyst-basics/references/project-basics.md` → **Environments**.
 - **Prefer Functions over AppSail for simple HTTP.** Functions are cheaper (per-invocation billing), simpler to deploy, and require no infrastructure management. Reach for AppSail only when the use case genuinely requires a persistent process, or a custom runtime.
 - **Show cost before building.** For any new infrastructure (functions, AppSail, Stratus buckets), load `catalyst-pricing` and give a brief estimate before writing code. Most small projects stay within free tier — say so when true.
 - **Recommend the current service, not the deprecated one.** File Store → Stratus. Event Listeners → Signals. Cron → Job Scheduling. Never mention the deprecated name in generated code or config.
@@ -28,12 +26,11 @@ This is the routing layer. Load the most specific matching skill — do not answ
 ## How It Works
 
 1. **Pre-flight** — Check that `.catalystrc` and `catalyst.json` exist. If missing, use MCP to get org/project IDs and run `catalyst init --org <orgId> -p <projectId> -ni`. Never use interactive `catalyst init`.
-2. **MCP check** — Look for the `ZohoMCP_*` meta-tools (`ZohoMCP_getSchema`, `ZohoMCP_executeTool`, `ZohoMCP_listTools`, `ZohoMCP_getFeatures`). Their presence is the "MCP connected" signal — the `CatalystbyZoho_*` names never appear as tools. If present, use MCP to fetch org/project IDs instead of asking the user.
+2. **MCP check** — Look for `CatalystbyZoho_*` tools. If available, use MCP to fetch org/project IDs instead of asking the user.
 3. **Route** — Match the query to the most specific service in the routing table below.
 4. **Load lazily** — Read ONLY the single reference file needed for the current step. Do NOT preload multiple skills upfront. For "build an app" requests: (a) assume **Slate frontend + AIO function** unless the user says backend-only, (b) sketch the architecture briefly and confirm with the user before building, (c) then load one reference file per service as you write each part — `catalyst-slate` for the frontend, `catalyst-functions` for the backend.
 5. **Cost check** — Only load `catalyst-pricing` if the user specifically asks about cost, or if the plan includes AppSail, Stratus, or other paid-tier services. Skip for basic Functions + DataStore projects (likely free tier).
 6. **Answer** — Provide code examples using the user's platform (Node.js, Python, Java, Web, or Mobile).
-7. **Serve & test locally, then deploy** — For any component you run yourself (Functions, AppSail, Slate), `catalyst serve` and test it locally before `catalyst deploy` to Development. Deploy to Development only after the local pass succeeds; promote to Production only after Development is verified. See the local-first loop in `catalyst-basics/references/project-basics.md` → **Environments**.
 
 ## Triggers
 
@@ -41,13 +38,11 @@ Use this skill for queries containing: Catalyst, zcatalyst, AppSail, Data Store,
 
 ---
 
-## 🛑 Pre-flight gate (project-mutating tasks only)
-
-> **The canonical readiness sequence lives in `skills/catalyst-basics/references/preflight.md`.** It is the single source of truth for establishing + reconciling org/project and environment awareness. Follow it for the full flow; the summary below only covers the MCP-connectivity signal and how to call the tools.
+## Pre-flight gate (project-mutating tasks only)
 
 **Step 1 — MCP check (do this before anything else for infrastructure tasks):**
-Look for the `ZohoMCP_*` **meta-tools** in your tool list — `ZohoMCP_getSchema`, `ZohoMCP_executeTool`, `ZohoMCP_listTools`, `ZohoMCP_getFeatures`. Their presence is the "MCP connected" signal. The `CatalystbyZoho_*` names are **not** shown as tools — they are `tool_name` values you pass to `ZohoMCP_executeTool`.
-- **If the meta-tools are present** — use MCP to fetch org/project IDs. Never ask the user to copy IDs from the console.
+Look for `CatalystbyZoho_*` tools in your tool list.
+- **If present** — use MCP to fetch org/project IDs. Never ask the user to copy IDs from the console.
   **How to call MCP tools correctly:**
   1. `ZohoMCP_getSchema` takes `query_params`, NOT `body`:
      ```
@@ -66,23 +61,19 @@ Look for the `ZohoMCP_*` **meta-tools** in your tool list — `ZohoMCP_getSchema
      }})
      ```
   4. Tools with no required path variables (e.g. `List_All_Organizations`, `List_All_Projects`) can be called with `arguments: {}`.
-- **If the meta-tools are NOT present and the task creates resources, writes files, deploys, or reads project IDs** — **HARD STOP.** Do NOT write any code or create any files. Tell the user:
+- **If NOT present and the task creates resources, writes files, deploys, or reads project IDs** — **HARD STOP.** Do NOT write any code or create any files. Tell the user:
   > "Zoho MCP needs to be connected before I can work with your Catalyst project. Load the `catalyst-zoho-mcp` skill to set it up — it takes under a minute."
   Do not proceed until `CatalystbyZoho_*` tools are visible.
 
 **This gate applies only when the task writes Catalyst project files, deploys, reads project/environment IDs, or performs MCP project operations.** Skip it for informational questions (pricing, architecture advice, service selection, "what is Catalyst?", install help, SDK usage, or any question that doesn't require an initialized project).
 
 **For project-mutating tasks: verify `.catalystrc` and `catalyst.json` exist in the working directory.**
-- **If present** → that project is authoritative; reconcile it with MCP per the pre-flight and use it.
-- **If missing** → the workspace is not initialized against any project. **Do NOT assume one.** Follow the canonical resolution in `skills/catalyst-basics/references/preflight.md` → "If `.catalystrc` is absent":
-  1. List orgs via MCP — auto-use only when exactly one exists; **ask the user if 2+**.
-  2. List projects via MCP. **If zero projects exist, or more than one, or even exactly one — STOP and ask/confirm with the user which project to work in.** A lone project is not permission to auto-select it.
-  3. Only after the org and project are **confirmed with the user** run:
-     ```bash
-     catalyst init --org <orgId> -p <projectId> -ni
-     ```
+- If missing → use MCP tools to get the org ID and project ID, then run:
+  ```bash
+  catalyst init --org <orgId> -p <projectId> -ni
+  ```
   **Never ask the user to run `catalyst init` interactively. Never create `.catalystrc` or `catalyst.json` yourself — they must be generated by the CLI.**
-  **Note:** NI mode can only link an *existing* project. If no project exists yet, tell the user to create one in the Catalyst console, then come back — you'll link it with `catalyst init -ni`. Never scaffold or deploy against a made-up project ID.
+  **Note:** NI mode can only link an existing project. If no project exists yet, tell the user to create one in the Catalyst console, then come back — you'll link it with `catalyst init -ni`.
 
 ---
 
@@ -92,7 +83,7 @@ New to Catalyst? Here's what each service does in one line:
 
 | Service | What it is |
 |---------|-----------|
-| **Functions** | Serverless functions — Basic I/O (HTTP), Advanced I/O, Event, Cron, Integration, Email Parser, Push Notification. Per-invocation billing. |
+| **Functions** | Serverless functions — Basic I/O (HTTP), Advanced I/O, Event, Cron, Job, Integration, Browser Logic. Per-invocation billing. |
 | **AppSail** | PaaS for long-running web apps — Node.js, Java, Python managed runtimes, or any Docker container. |
 | **Data Store** | Relational tables (rows + columns, foreign keys). Queried via ZCQL (SQL-like) or SDK. |
 | **Stratus** | Object/file storage (like S3). Buckets, folders, objects. Up to 250 GB per object. |
@@ -102,10 +93,11 @@ New to Catalyst? Here's what each service does in one line:
 | **Authentication** | Built-in user sign-up/login (ZAID). OAuth Connections for third-party APIs. |
 | **SmartBrowz** | Headless browser automation, PDF/screenshot generation, Browser Logic functions, Browser Grid (parallel browsers), and Dataverse (web scraping). |
 | **Zia Services** | Pre-trained AI/ML: OCR, Face Analytics, Text Analytics, Object Detection, Barcode, Moderation. |
-| **QuickML** | AutoML — train models on your own data without writing ML code. *(Not in EU/AU/IN/JP/SA/CA)* |
+| **QuickML** | No/low-code ML platform — ML pipelines, AutoML, LLM Serving, RAG, Knowledge Base, prediction endpoints. *(Prediction models: all DCs. Generative AI: not in AU/SA/CA. Zia Model Library: IN only.)* |
 | **Circuits** | Serverless workflow orchestration (step functions). *(Not in EU/AU/IN/JP/SA/CA)* |
 | **Signals** | Event-driven triggers / pub-sub (replaces legacy Event Listeners). |
-| **Job Scheduling** | Recurring/scheduled function execution (replaces legacy Cron). |
+| **Data Streams** | Real-time channels: publish from a function, clients subscribe over WebSocket with a token pair. 48 h retention. |
+| **Job Scheduling** | Job pools + immediate jobs + crons — scheduled/background execution of Job functions, Webhooks, Circuits, AppSail (replaces legacy Cron). |
 | **Zoho MCP** | AI tool integration — lets AI agents manage Catalyst infrastructure via `CatalystbyZoho_*` tools. |
 | **ZCQL** | SQL-like query language for Data Store. `SELECT`, `INSERT`, `UPDATE`, `DELETE`. Max 300 rows per SELECT. |
 | **ZAID** | Zoho Account ID — the built-in auth identity layer. Used with Web SDK for user auth flows. |
@@ -116,8 +108,9 @@ New to Catalyst? Here's what each service does in one line:
 
 | When the query is about… | Load this skill |
 |--------------------------|-----------------|
-| **Which service to use, architecture decisions, DC restrictions** | `catalyst-basics` (load `skills/catalyst-basics/references/architecture.md`) |
+| **Which service to use, architecture decisions, DC restrictions** | `catalyst-basics` (load `../catalyst-basics/references/architecture.md`) |
 | Project setup, `.catalystrc`, environments, orgs, IDs, CLI commands | `catalyst-basics` |
+| Securing the app, security review, go-live readiness, collaborator access, secrets | `catalyst-basics` (load `../catalyst-basics/references/secure-practices.md`) |
 | Functions — types, signatures, `catalyst-config.json`, API Gateway, file uploads | `catalyst-functions` |
 | AppSail — backend PaaS, Docker, managed runtimes, PORT variable | `catalyst-appsail` |
 | Slate — frontend hosting, frameworks, `slate-config.toml`, Git deploy | `catalyst-slate` |
@@ -128,16 +121,18 @@ New to Catalyst? Here's what each service does in one line:
 | Cache — in-memory key-value, TTL, segment operations | `catalyst-cache` |
 | Pricing — free tier, pay-as-you-go, GB-seconds, cost estimation | `catalyst-pricing` |
 | SDKs — Node.js, Web, Python, Java, Android, iOS, Flutter | `catalyst-sdk` |
-| Zia Services, QuickML — OCR, ML predictions, AutoML | `catalyst-zia` |
+| Zia Services — OCR, face/text analytics, moderation | `catalyst-zia` |
+| QuickML — ML pipelines, AutoML, LLM Serving, RAG, model endpoints | `catalyst-quickml` |
 | Signals — event-driven triggers, publish/subscribe, event listeners, custom publisher, webhook target, dispatch policy | `catalyst-signals` |
+| Data Streams — real-time channels, WebSocket subscribers, `publishData`, token pair, `sendAck`, User Roles vs Custom Logic access control | `catalyst-datastreams` |
 | SmartBrowz — headless browser, Puppeteer, Playwright, Selenium, Browser Logic, PDF generation, screenshot, Browser Grid, Dataverse | `catalyst-smartbrowz` |
-| Job Scheduling — cron/scheduled execution, recurring jobs | `catalyst-basics` (load `skills/catalyst-basics/references/architecture.md` — no dedicated skill yet) |
+| Job Scheduling — job pools, immediate/background jobs, crons (Periodic/OneTime/Calendar/CronExpression), `submitJob`, `createCron`, retries | `catalyst-job-scheduling` |
 | Zoho MCP — MCP setup, `CatalystbyZoho_*` tools, infra-as-conversation | `catalyst-zoho-mcp` |
-| Skill gave wrong or outdated guidance — user reporting an error | load `catalyst-by-zoho/references/skill-feedback.md` |
+| Skill gave wrong or outdated guidance — user reporting an error | load `references/skill-feedback.md` |
 
 ---
 
-## ⛔ Never Use (deprecated + regionally restricted)
+## Never Use (deprecated + regionally restricted)
 
 ### Deprecated services — do not use for new projects
 
@@ -155,12 +150,12 @@ These services are **unavailable** in the listed data centers. Building with the
 
 | Service | Not available in |
 |---------|------------------|
-| **Circuits** | EU, AU, IN, JP, SA, CA, UAE |
-| **Integration Functions** | EU, AU, IN, JP, SA, CA, UAE |
-| **Push Notifications** | EU, AU, IN, CA, UAE |
-| **AutoML (QuickML)** | EU, AU, IN, JP, SA, CA, UAE |
-| **Identity Scanner (Zia)** | Available in IN DC only (not EU, AU, US, JP, SA, CA, UAE) |
-| **Mobile Device Management** | EU, AU, IN, JP, SA, CA, UAE |
+| **Circuits** | EU, AU, IN, JP, SA, CA |
+| **Integration Functions** | EU, AU, IN, JP, SA, CA |
+| **QuickML — Generative AI (LLM Serving, RAG, Knowledge Base)** | AU, SA, CA (prediction/ML models available in ALL DCs; Zia Model Library in the QuickML console is IN only) |
+| **Identity Scanner (Zia) — Document Processing** (Aadhaar, PAN, etc.) | Available in IN DC only, API included |
+| **Identity Scanner (Zia) — Facial Comparison** | Works from ANY DC via API/SDK; only console testing is IN DC only |
+| **Mobile Device Management** | EU, AU, IN, JP, SA, CA |
 
 **How to check:** Ask the user which data center their Catalyst account uses, or look for the DC code in their console URL (e.g., `catalyst.zoho.in` → IN, `catalyst.zoho.eu` → EU).
 
@@ -221,7 +216,7 @@ After `catalyst init`, a `.catalystrc` file is written to the project root. Read
 - **Cache values are strings only** → serialize/deserialize JSON yourself
 - **Stratus bucket names are globally unique** → use `{app-name}-{project-id-prefix}`
 - **Slate → function calls are cross-domain** → use full URL + `generateAuthToken()` + CORS whitelist
-- **DataStore App User permissions OFF by default** → enable in Console → Table → Scopes and Permissions
+- **DataStore App User permissions OFF by default** → enable in Console → Table → Scopes & Permissions
 - **`catalyst-config.json` format** → `deployment` + `execution` keys only; NOT `function` or `entry_point`
 - **Advanced I/O node20 `req`** → raw `http.IncomingMessage`; use `sendJson(res, ...)` helper, not `res.json()`
 - **`signOut()` requires a redirect URL** → `catalyst.auth.signOut(redirectURL)`
@@ -230,8 +225,14 @@ After `catalyst init`, a `.catalystrc` file is written to the project root. Read
 
 ## Documentation
 
-- Main docs: https://docs.catalyst.zoho.com/en/
-- Node.js SDK: https://docs.catalyst.zoho.com/en/sdk/nodejs/v2/overview/
-- Web SDK: https://docs.catalyst.zoho.com/en/sdk/web/v4/overview/
-- CLI reference: https://docs.catalyst.zoho.com/en/cli/v1/cli-command-reference/
+- Main docs: https://docs.catalyst.zoho.com/en/llms.txt
+- Node.js SDK (complete, ~420 KB): https://docs.catalyst.zoho.com/en/sdk/nodejs/v2/llms-full.md
+- Web SDK (complete, ~116 KB): https://docs.catalyst.zoho.com/en/sdk/web/v4/llms-full.md
+- Python SDK (complete, ~489 KB): https://docs.catalyst.zoho.com/en/sdk/python/v1/llms-full.md
+- Java SDK (complete, ~407 KB): https://docs.catalyst.zoho.com/en/sdk/java/v1/llms-full.md
+
+> The per-SDK `llms-full.md` files are complete references — download and grep for the method you need rather than reading them whole. The `overview/index.md` pages are thin landing stubs; do not rely on them for API details.
+- CLI reference: https://docs.catalyst.zoho.com/en/cli/v1/cli-command-reference/index.md
 - Pricing: https://catalyst.zoho.com/pricing.html
+
+> Fetching docs: `llms.txt` is the markdown index of every page. Append `index.md` to any docs page URL to get its markdown instead of HTML. A response starting with `<!DOCTYPE html>` means the page does not exist.

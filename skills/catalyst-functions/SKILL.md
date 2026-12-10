@@ -1,42 +1,57 @@
 ---
 name: catalyst-functions
-description: "Catalyst serverless functions — all 7 types (Basic I/O, Advanced I/O, Event, Cron, Job, Integration, Browser Logic), handler signatures, catalyst-config.json, Security Rules, API Gateway routing, file uploads, busboy, Express middleware, environment variables, function URL, and function testing. Requires MCP connection — check for the ZohoMCP_* meta-tools before any operation. Trigger on 'write a function', 'catalyst function', 'API Gateway', 'Security Rules', 'function not found', 'function returns 401', 'busboy', 'middleware', 'function URL', 'environment variable in function', 'duplicate CORS headers', 'CORS error in browser', 'Access-Control-Allow-Origin multiple values', 'function URL 404', 'execute suffix', 'function timeout', 'function hangs', or any function type question. Do NOT use for persistent servers, long-running processes, or Docker deployments — use catalyst-appsail instead."
-compatibility: "Requires Catalyst CLI (`npm install -g zcatalyst-cli`). Function runtimes: Node.js 24/22/20/18 (node24 recommended), Java 25/21/17/11/8, Python 3.13/3.12/3.11/3.10. See ../catalyst-basics/references/cli.md for the full --stack list."
+description: "Catalyst serverless functions — all 7 types (Basic I/O, Advanced I/O, Event, Cron, Job, Integration, Browser Logic), handler signatures, catalyst-config.json, Security Rules, API Gateway routing, file uploads, busboy, Express middleware, environment variables, function URL, and function testing. Requires MCP connection — check for CatalystbyZoho_* tools before any operation. Trigger on 'write a function', 'catalyst function', 'API Gateway', 'Security Rules', 'function not found', 'function returns 401', 'busboy', 'middleware', 'function URL', 'environment variable in function', 'duplicate CORS headers', 'CORS error in browser', 'Access-Control-Allow-Origin multiple values', 'function URL 404', 'execute suffix', 'function timeout', 'function hangs', or any function type question. Do NOT use for persistent servers, long-running processes, or Docker deployments — use catalyst-appsail instead."
+compatibility: "Requires Catalyst CLI (`npm install -g zcatalyst-cli`) and Node.js v20 (recommended; v14–v18 also supported). Java functions also require JDK 8, 11, or 17. Python functions require Python 3.9."
 metadata:
-   version: "2.1.0"
+  version: "2.1.0"
 ---
 
 ## How It Works
 
-1. **Pre-flight (once per session).** Confirm the `ZohoMCP_*` meta-tools (`ZohoMCP_getSchema`, `ZohoMCP_executeTool`, `ZohoMCP_listTools`, `ZohoMCP_getFeatures`) are present in the tool list — that is the "MCP connected" signal (the `CatalystbyZoho_*` names never appear as tools). Then complete the canonical readiness gate → `../catalyst-basics/references/preflight.md`. It establishes/verifies org/project and scaffolds a missing project via `catalyst init --org <orgId> -p <projectId> -ni` (never interactive; NI mode links an existing project — if none exists, the user must create one in the console first). Then add functions non-interactively:
+**Intent check — do this first:**
+- If the user is asking a how-to or conceptual question ("how do I write a function", "show me a Basic I/O handler", "how does Security Rules work"), answer directly with the correct code or explanation. Do NOT inspect the working directory, do NOT generate a CLAUDE.md, do NOT switch into codebase-analysis mode. Empty directory = fine for how-to questions.
+- Only inspect the filesystem when the user explicitly asks to scaffold, add, or deploy something in their project.
+
+1. **Verify local scaffold (only when scaffolding, not for how-to questions) — both `catalyst init` and `functions:add` support non-interactive mode (CLI v1.27.0+).**
+   Check whether `.catalystrc` exists. If missing, use MCP tools to get the org ID and project ID, then run:
+   ```bash
+   catalyst init --org <orgId> -p <projectId> -ni
+   ```
+   Never ask the user to run `catalyst init` interactively. NI mode can only link an existing project — if none exists, tell the user to create one in the console first. `catalyst.json` does not exist yet after `init -ni` — that is expected. Add functions next (this creates `catalyst.json`):
    ```bash
    catalyst functions:add --name <name> --type <type> --stack <stack> -ni
    # e.g. catalyst functions:add --name api --type aio --stack node20 -ni
    ```
 
-2. **Identify the function type** — Basic I/O for simple request/response, Advanced I/O for raw HTTP control, Event for trigger-based (triggered by Signals; Event Listeners is deprecated), Job for scheduled (via Job Scheduling — prefer over the legacy Cron type for new projects), Integration for Zoho service events, Browser Logic for Puppeteer.
+2. **Identify the function type** — Basic I/O for simple request/response, Advanced I/O for raw HTTP control, Event for trigger-based, Cron/Job for scheduled, Integration for Zoho service events, Browser Logic for Puppeteer.
 3. **Load `references/functions-basics.md`** — for the matching handler signature, `catalyst-config.json` keys, SDK init pattern, and CORS setup.
 4. **Load `references/functions-advanced.md`** — for file uploads (busboy), streaming responses, error handling, or chaining functions.
 5. **Load `references/api-gateway.md`** — for routing rules, rate limiting, or gateway-level CORS.
 6. **Validate config** — Confirm `catalyst-config.json` uses `deployment` + `execution` keys only. Never use `function` or `entry_point`.
-7. **Serve & test locally, THEN deploy (local-first).** Before `catalyst deploy`, run `catalyst serve` and test the function on Local — Data Store / Stratus / other managed calls proxy to the Development environment automatically:
-   - HTTP functions (Basic/Advanced I/O): `curl http://localhost:<port>/server/<name>/execute` (port is dynamic — use what the CLI prints).
-   - Event/Cron/Job/Integration functions (no HTTP trigger): `catalyst functions:execute <name> --input '{…}'`.
-   - Run any project test suite (`npm test`, `pytest`). Iterate locally until it passes.
-   - Only then deploy to Development: `catalyst deploy --only functions:<name> -ni` (one function) or `catalyst deploy --only functions -ni` (all). Verify on the Development URL before promoting to Production. Full loop: `../catalyst-basics/references/project-basics.md` → **Environments**.
+
+## Response Syntax Default
+
+**Always default to native Node.js response syntax.** Advanced I/O exposes raw `http.ServerResponse` — Express methods (`res.status()`, `res.json()`) do not exist unless the user explicitly chose the Express template.
+
+- Native (default): `res.writeHead(200, { 'Content-Type': 'application/json' }); res.end(JSON.stringify(data));`
+- Express (opt-in only): `res.status(200).json(data)` — only if the user has `express` installed and wired as middleware
+
+If you don't know which template the user has, ask or default to native.
 
 ## Security Checklist
 
 - **Functions are publicly accessible by default.** Security Rules sets `authentication` to `optional` when a function is created — its URL is globally accessible to everyone with no restrictions. Set `"authentication": "required"` in the Security Rules JSON for any function that reads or writes user data or sensitive resources.
 - **API Gateway replaces Security Rules — do not use both.** Enabling API Gateway automatically disables Security Rules. Pick one auth/routing layer per function.
+- **Do not protect functions with an API key.** The Development API key is shared across every project in the org, so anyone in the org can call the function. Use Catalyst Authentication (`authentication: required` or API Gateway) for web, OAuth for mobile.
+- **Remove unused HTTP methods** from the function's Security Rules `methods`. Full go-live checklist: `../catalyst-basics/references/secure-practices.md`.
 
 ## Triggers
 
 Use this skill for: "write a function", "catalyst function", "Basic I/O", "Advanced I/O", "Event function", "Cron function", "Browser Logic", `catalyst-config.json`, "function handler", "API Gateway", "rate limiting", "busboy", "file upload in function", `catalyst deploy --only functions:<function-name>`, `catalyst functions:add`, "function CORS", or any function type or function configuration question.
 
 Deployment command note:
-- Use `catalyst deploy --only functions:<function-name> -ni` to deploy one function (where `functions:<name>` targets the function by its folder name).
-- Use `catalyst deploy --only functions -ni` to deploy all functions at once.
+- Use `catalyst deploy --only functions:<function-name>` to deploy one function (where `functions:<name>` targets the function by its folder name).
+- Use `catalyst deploy --only functions` to deploy all functions at once.
 
 ## References
 

@@ -1,6 +1,6 @@
 # CLI Command Reference
 
-Complete reference for the Catalyst CLI. The `zcatalyst-cli` npm package installs a single binary, `catalyst`. For official docs see: https://docs.catalyst.zoho.com/en/cli/v1/cli-command-reference/
+Complete reference for the Catalyst CLI (`catalyst` / `zcatalyst`). For official docs see: https://docs.catalyst.zoho.com/en/cli/v1/cli-command-reference/index.md
 
 ---
 
@@ -39,7 +39,7 @@ These flags can be used with any command:
 | `-p`, `--project` | Specify the project ID or name to target |
 | `--org` | Specify the organization ID |
 | `--token` | Use a Catalyst auth token instead of interactive login |
-| `--dc` | Data center region: `us`, `eu`, `in`, `au`, `ca`, `sa`, `jp`, `uae` |
+| `--dc` | Data center region: `us`, `eu`, `in`, `au`, `jp`, `sa`, `ca` |
 | `--verbose` | Enable verbose/debug output for troubleshooting |
 | `-h`, `--help` | Show help for a command |
 | `-ni`, `--non-interactive` | Skip all interactive prompts — requires CLI v1.27.0+. Equivalent env var: `ZCATALYST_NON_INTERACTIVE=1` |
@@ -115,9 +115,7 @@ catalyst project:list
 Set the active project context for subsequent commands.
 
 ```bash
-# ✅ Non-interactive — pass the project so the CLI never opens a selector
-catalyst project:use <name-or-id> -ni
-catalyst project:use <name-or-id> --org <org-id> -ni   # target a project in another org
+catalyst project:use
 ```
 
 ### `catalyst project:reset`
@@ -131,23 +129,46 @@ catalyst project:reset
 
 ## Initialization & Setup
 
+### CLI Version Pre-flight
+
+All `-ni` (non-interactive) flags require CLI **v1.27.0 or later**. Verify before using any `-ni` command:
+
+```bash
+catalyst --version
+```
+
+If the version is below 1.27.0, upgrade first:
+
+```bash
+npm install -g zcatalyst-cli
+```
+
 ### `catalyst init`
 Initialize a Catalyst project in the current directory. **Supports non-interactive mode in CLI v1.27.0+** — use `--org`, `-p`, and `-ni` flags.
 
+Both `--org` and `-p` are required in NI mode. Always get both IDs before running init:
+
 ```bash
-# ✅ Non-interactive (CLI v1.27.0+) — preferred for agents and CI/CD
+# Step 1: get org ID and project ID
+catalyst project:list
+
+# Step 2: initialize — both flags required
 catalyst init --org <orgId> -p <projectId> -ni
 catalyst init --org <orgId> -p <projectId> -ni --force        # Re-initialize
 ```
 
+If `catalyst init --org <orgId> -ni` is run without `-p`, the CLI errors and prints a list labelled `"The following orgs are available:"` — that label is wrong; the list contains **project names and IDs**. Use those IDs as the `-p` value, not as `--org`.
+
 | Flag | Description |
 |------|-------------|
 | `--project`, `-p` | Project name or ID to link — **required** in NI mode |
-| `--org` | Organization name or ID — conditional; required when more than one org exists |
+| `--org` | Organization name or ID — **required** in NI mode (some setups only enforce this when more than one org is associated with the account, but passing it is always safe) |
 | `-ni` | Non-interactive mode (CLI v1.27.0+) |
 | `--force` | Overwrite existing `.catalystrc` |
 
 > **NI mode limitation:** only linking an existing project is supported. Creating a new project requires the browser flow — create the project in the Catalyst console first, then run `catalyst init -ni` to link it.
+
+> **NI mode output:** `catalyst init -ni` creates only `.catalystrc`. `catalyst.json` is created by the first feature command — `catalyst functions:add -ni`, `catalyst slate:create -ni`, etc. Its absence after `init -ni` is expected, not an error.
 
 ### `catalyst functions:setup`
 **DISABLED in non-interactive mode.** Use `catalyst functions:add -ni` instead — it creates the directory structure and adds the function in one step.
@@ -230,7 +251,7 @@ Add an AppSail service. **ALWAYS use flags to avoid interactive prompts.**
 ```bash
 # Catalyst-managed runtime (source is a local directory)
 catalyst appsail:add --name <name> --source <dir> --stack <stack>
-catalyst appsail:add --name <name> --source <dir> --stack java21 --platform war --overwrite-config
+catalyst appsail:add --name <name> --source <dir> --stack java17 --platform war --overwrite-config
 
 # Custom (Docker) runtime (source is a Docker image or archive)
 catalyst appsail:add --name <name> --source <image-or-archive> --port <port>
@@ -290,7 +311,7 @@ Delete a function.
 
 ```bash
 catalyst functions:delete <function_name> --local      # Remove only from local project (default in NI mode)
-catalyst functions:delete <function_name> --remote     # ⛔ BLOCKED in NI mode — delete locally only
+catalyst functions:delete <function_name> --remote     # BLOCKED in NI mode — delete locally only
 ```
 
 > **NI mode:** `<function_name>` positional argument is required in non-interactive mode — omitting it falls back to an interactive selector.
@@ -299,14 +320,19 @@ catalyst functions:delete <function_name> --remote     # ⛔ BLOCKED in NI mode 
 
 ## Client
 
-> For `catalyst client:setup` (including non-interactive `-ni` usage and all flags), see the **Initialization & Setup** section above.
+### `catalyst client:setup`
+Initialize the client directory for the project.
+
+```bash
+catalyst client:setup
+```
 
 ### `catalyst client:delete`
 Delete the client component.
 
 ```bash
 catalyst client:delete --local     # Remove only from local project (default in NI mode)
-catalyst client:delete --remote    # ⛔ BLOCKED in NI mode — delete locally only
+catalyst client:delete --remote    # BLOCKED in NI mode — delete locally only
 ```
 
 > **NI mode caveat:** `client:delete --local` may still prompt interactively in some CLI versions despite `-ni`. If it does, manually remove the client entry from `catalyst.json` → `client.targets` array and delete the local client directory instead.
@@ -349,8 +375,6 @@ catalyst slate:create --name <name> --framework <framework> -ni
 | `other` | Custom/unknown | Varies |
 
 #### `dev_command` per Framework (in `cli-config.json`)
-
-> These are what **`catalyst serve` runs internally** — configuration, **NOT** commands to run by hand. Run them directly and you lose the auth/session/managed-service layer; always start the app with `catalyst serve`.
 
 | Framework | Dev Command |
 |-----------|------------|
@@ -404,17 +428,17 @@ AppSail is for deploying full application servers (Express, Spring Boot, Flask, 
 **ALWAYS use flags to avoid interactive prompts.**
 
 ```bash
-# Node.js 22
-catalyst appsail:add --name my-api --source ./server --stack node22
+# Node.js 18
+catalyst appsail:add --name my-api --source ./server --stack node18
 
-# Java 21 WAR
-catalyst appsail:add --name my-service --source ./server --stack java21
+# Java 17 WAR
+catalyst appsail:add --name my-service --source ./server --stack java17
 
 # Python 3.13
 catalyst appsail:add --name my-app --source ./app --stack python_3_13
 
 # With all options
-catalyst appsail:add --name my-api --source ./server --stack node22 --build ./build --overwrite-config
+catalyst appsail:add --name my-api --source ./server --stack node18 --build ./build --overwrite-config
 ```
 
 ---
@@ -588,25 +612,15 @@ catalyst codelib:install
 
 ## Local Development
 
-> **Local is the first of Catalyst's three environments (Local → Development → Production).** `catalyst serve` runs your Functions, AppSail, and Slate code on your machine, while calls to managed backend features (Data Store, Stratus, NoSQL, Cache, Authentication, etc.) are **proxied to the Development environment** — Local has no standalone data plane, so it is coupled to Development. **Serve and test locally before every deploy.** The canonical environment model and the local-first loop live in `project-basics.md` → **Environments**.
-
 ### `catalyst serve`
-Start the local development server. **Plain `catalyst serve` (no flags) serves the whole project — Functions, AppSail, and Slate — together**, which is almost always what you want. Managed-service calls (Data Store, Cache, Auth, …) proxy to the Development environment.
+Start the local development server. Serves functions, client, and AppSail locally.
 
-> **Prefer plain `catalyst serve`; `--only`/`--except` narrow the scope.** Be aware narrowing can break local calls — `catalyst serve --only slate` excludes Functions/AppSail, so the frontend's calls to your own backend fail. Use scoping deliberately: to isolate or speed up one component, or as a fallback when a full serve errors out.
-
-**IMPORTANT: The `catalyst serve` port is dynamic — never hardcode it. To run a frontend/Slate app locally, ALWAYS use `catalyst serve`, NEVER the native dev server (`npm run dev`, `vite`, `next dev`, `ng serve`, …). Only `catalyst serve` supplies the Catalyst wrapper (`/__catalyst/sdk/init.js`, session cookies, ZAID, managed-service proxy); run the bundler directly and auth/session/managed-service calls silently fail though the UI renders.**
-
-**Local test targets after `catalyst serve` starts** (use the dynamic port the CLI prints):
-- **Functions (HTTP):** `curl http://localhost:<port>/server/<function_name>/execute`
-- **Event/Cron/Job/Integration functions:** `catalyst functions:execute <name> --input '{…}'` (no HTTP trigger)
-- **AppSail:** hit the local server's routes at the printed URL
-- **Slate:** open the printed local URL in a browser and click through
-- Then run any project test suite (`npm test`, `pytest`, …). Only deploy once local tests pass.
+**IMPORTANT: The `catalyst serve` port is dynamic. Never hardcode the port. Never use Vite's dev server directly -- always use `catalyst serve`.**
 
 ```bash
 catalyst serve                          # Start with defaults
-catalyst serve --http                   # Force HTTP (no HTTPS)
+catalyst serve --http <port>            # Force HTTP on a specific port (stable, recommended)
+catalyst serve --http                   # Force HTTP, dynamic port
 catalyst serve --debug                  # Enable debug mode
 catalyst serve --proxy                  # Enable proxy mode
 catalyst serve --only functions         # Serve only functions
@@ -618,7 +632,7 @@ catalyst serve --no-open                # Don't auto-open browser
 
 | Flag | Description |
 |------|-------------|
-| `--http` | Use HTTP instead of HTTPS |
+| `--http <port>` | Use HTTP on a fixed port — recommended for stable local development (e.g. `--http 3000`) |
 | `--debug` | Enable debug/verbose output |
 | `--proxy` | Enable proxy mode for API calls |
 | `--only <component>` | Serve only the specified component(s) |
@@ -636,17 +650,16 @@ Deploy the project to Catalyst cloud.
 > ⚠️ **`catalyst deploy` silently overwrites environment variables** — only values defined in `catalyst-config.json` survive a deploy. Any env vars set through the Console are wiped on every deploy. Keep all env vars in `catalyst-config.json`, not the Console.
 
 ```bash
-catalyst deploy -ni                        # Deploy everything
-catalyst deploy --only functions -ni       # Deploy only functions
-catalyst deploy --only client -ni          # Deploy only client
-catalyst deploy --except appsail -ni       # Deploy everything except AppSail
+catalyst deploy                         # Deploy everything
+catalyst deploy --only functions        # Deploy only functions
+catalyst deploy --only client           # Deploy only client
+catalyst deploy --except appsail        # Deploy everything except AppSail
 ```
 
 #### AppSail Deploy Options
 
 ```bash
-# ✅ Non-interactive — pass --name/--source flags so the CLI never prompts
-catalyst deploy appsail --name <service-name> -ni
+catalyst deploy appsail
 ```
 
 #### Slate Deploy Options
@@ -727,6 +740,9 @@ catalyst <command> --help
 
 - **`--production` flag warning**: Any command with `--production` targets the live production environment. Always double-check the project context before using this flag.
 - **Always confirm project before mutating**: Run `catalyst whoami` and verify the project context before running any destructive or deployment command.
+- **Exit code 0 ≠ full deploy**: `catalyst deploy` can succeed while silently skipping components. Read the deploy output and confirm every expected component (Functions, Client, Slate, AppSail) is listed before declaring the deploy complete.
+- **Functions are packaged flat, one zip per function**: shared local modules are NOT resolved across function directories. Copy (or sync) shared files into every function directory before deploying.
+- **CLI tokens are not REST OAuth tokens**: output from `catalyst token:generate` authenticates the Catalyst CLI/automation — it is not a generic `Authorization: Bearer` token for Catalyst REST APIs.
 
 ---
 
@@ -736,18 +752,41 @@ catalyst <command> --help
 
 | Issue | Diagnosis | Solution |
 |-------|-----------|---------|
-| Login fails | Auth token expired or browser blocked | Run `catalyst login --dc <dc> --force -ni`, or add `--no-localhost` for headless |
-| Wrong project targeted | Stale `.catalystrc` or context | Run `catalyst whoami`, then `catalyst project:use <name-or-id> -ni` or `catalyst init --org <orgId> -p <projectId> -ni` |
-| Wrong data center | Mismatched `--dc` flag | Re-login with correct `--dc` (us/eu/in/au/ca/sa/jp/uae) |
+| Login fails | Auth token expired or browser blocked | Run `catalyst login --force` or use `--no-localhost` for headless |
+| Wrong project targeted | Stale `.catalystrc` or context | Run `catalyst whoami`, then `catalyst project:use` or `catalyst init` |
+| Wrong data center | Mismatched `--dc` flag | Re-login with correct `--dc` (us/eu/in/au/jp/sa/ca) |
 | Deploy fails | Missing config, build errors | Check `catalyst.json`, run `catalyst deploy --verbose` |
 | `Deploy fails: Invalid input value for name — Cannot have different name than <project-name>` | Client `package.json` `name` field does not match the Catalyst project name | Set `"name"` in `client/<app>/package.json` to exactly match the Catalyst project name (e.g. `"name": "bandwidth-cost"`) |
 | `client:delete --local` still prompts despite `-ni` | Known CLI edge case — confirmation prompt not suppressed in some versions | Manually remove the client folder name from `catalyst.json` → `client.targets` array and delete the local directory |
 | Env vars missing after deploy | `catalyst deploy` overwrites env vars with `catalyst-config.json` values — Console-set vars are lost | Move all env vars into `catalyst-config.json` before deploying |
 | Functions not found | Missing `catalyst-config.json` or wrong directory structure | Verify `functions/<name>/catalyst-config.json` exists |
 | Port conflicts | Another process using the port | Stop other servers; `catalyst serve` assigns ports dynamically |
-| Token expired | Stale auth token | Run `catalyst token:generate` or `catalyst login --dc <dc> --force -ni` |
+| Function missing from serve output | Node binary path for the function's stack is invalid or not configured | See below — set `node24.bin` (or equivalent stack) via `catalyst config:set` |
+| Token expired | Stale auth token | Run `catalyst token:generate` or `catalyst login --force` |
 | IAC status stuck | Long-running import/export | Run `catalyst iac:status` to check progress |
 | DS import fails | Malformed CSV or schema mismatch | Verify CSV format matches table schema; run `catalyst ds:status` |
+| `catalyst functions:execute` runs old code | Stale build artifacts cached in `functions/<name>/.build` | Delete `functions/<name>/.build` and re-run |
+| AppSail Docker build fails on macOS | Docker socket points at the wrong provider (Colima vs Docker Desktop) | Set `ZC_DOCKER_SOCK_PATH` (supported since CLI v1.22.0) to the active provider's socket (Colima default: `$HOME/.colima/default/docker.sock`) before deploying |
+
+### Function missing from `catalyst serve` output
+
+If a function doesn't appear in the serve URL table, check the output for:
+
+```
+⚠ skipping serve of function [api] since Invalid NodeJS binary path set for stack node24
+⚠ functions: No targets are ready to be served in local
+✖ Invalid NodeJS binary path set for stack node24
+```
+
+Slate and AppSail continue serving normally — only the function is skipped. Fix by pointing the CLI at the actual Node binary:
+
+```bash
+catalyst config:set node24.bin=$(which node)
+# Verify:
+catalyst config:get node24.bin
+```
+
+Replace `node24` with the stack value in your function's `catalyst-config.json`.
 
 ### Debugging
 
@@ -758,20 +797,18 @@ catalyst <command> --help
 
 ## Resource-First Development Order
 
-Always follow this order when building a Catalyst project. Steps 8–9 are the **local-first gate** — never skip them for freshly written or changed serve-able code:
+Always follow this order when building a Catalyst project:
 
-1. **Login**: `catalyst login --dc <dc> -ni` (browser OAuth still needs the user once)
+1. **Login**: `catalyst login`
 2. **Init**: `catalyst init --org <orgId> -p <projectId> -ni` (non-interactive; use MCP tools to get org/project IDs)
 3. **Create tables**: Set up Data Store tables (via console or IAC)
 4. **Configure permissions**: Set table-level and row-level access
 5. **Seed data**: Import initial data with `catalyst ds:import`
-6. **Set up compute**: Add functions (`catalyst functions:add --name <n> --type aio --stack node22 -ni`), AppSail (`appsail:add --name <n> --source <dir> --stack node22`), or Slate (`slate:create --name <n> --framework react-vite -ni`)
+6. **Set up compute**: Add functions (`catalyst functions:add --name <n> --type aio --stack node20 -ni`), AppSail (`appsail:add --name <n> --source <dir> --stack node20`), or Slate (`slate:create --name <n> --framework react-vite -ni`)
 7. **Write code**: Implement business logic using the Catalyst SDK
-8. **Serve locally**: `catalyst serve` (port is dynamic, never hardcode) — managed-service calls proxy to Development
-9. **Test locally**: exercise the component (curl the local function URL, hit AppSail routes, click through the Slate UI) and run the project's test suite; iterate here until it works — do NOT deploy untested code
-10. **Deploy to Development**: `catalyst deploy -ni` (only after local tests pass)
-11. **Verify in Development**, then **promote to Production** (`catalyst deploy --production -ni`) only once Development is verified — Production changes are migrated up, never authored directly
+8. **Serve locally**: `catalyst serve` (port is dynamic, never hardcode)
+9. **Deploy**: `catalyst deploy`
 
 ---
 
-External documentation: https://docs.catalyst.zoho.com/en/cli/v1/cli-command-reference/
+External documentation: https://docs.catalyst.zoho.com/en/cli/v1/cli-command-reference/index.md
