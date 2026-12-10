@@ -1,6 +1,6 @@
 Install: `pip install zcatalyst-sdk`
 
-Requires **Python 3.10+** (Catalyst function runtimes: 3.10–3.13).
+Requires **Python 3.9+**.
 
 ---
 
@@ -62,7 +62,6 @@ table.delete_row(row_id)
 ## ZCQL
 
 ```python
-# NOTE: the ZCQL method name differs per SDK — Python: execute_query() / execute_olap_query(); Node.js: executeZCQLQuery()
 zcql_service = catalyst_app.zcql()
 
 rows = zcql_service.execute_query("SELECT * FROM TableName WHERE Name = 'Alice'")
@@ -175,47 +174,26 @@ result = catalyst_app.circuit().execute(circuit_id, {"key1": "value1"})
 nosql_service = catalyst_app.nosql()
 table = nosql_service.table("NoSQLTableName")
 
-# Items use Catalyst typed-JSON format: {"S": "..."} string, {"N": "123"} number
-table.insert_items({"item": {"pk": {"S": "partition1"}, "data": {"S": "value1"}}})
-
-# Updates use update_attributes operations — there is NO update_expression parameter
-table.update_items({
-    "keys": {"pk": {"S": "partition1"}},
-    "update_attributes": [
-        {"operation_type": "PUT", "attribute_path": ["data"], "update_value": {"S": "updated"}}
-    ]
-})
+table.insertItems([{"pk": "partition1", "sk": "sort1", "data": "value1"}])
+items = table.fetchItems([{"pk": "partition1", "sk": "sort1"}])
+results = table.queryTable({"pk": "partition1", "query": {"condition": "sk BEGINS_WITH 'sort'", "limit": 10}})
+table.updateItems([{"pk": "partition1", "sk": "sort1", "update_expression": "SET data = :val", "expression_values": {":val": "updated"}}])
+table.deleteItems([{"pk": "partition1", "sk": "sort1"}])
 ```
-
-> For `fetch_items`, `query_table`, and `delete_items` signatures, see the Python NoSQL reference at docs.catalyst.zoho.com; the item model mirrors the `catalyst-nosql` skill (`../../catalyst-nosql/references/nosql-basics.md`).
 
 ---
 
 ## Job Scheduling
 
-```python
-cron = catalyst_app.job_scheduling().cron()
+> ⚠️ An earlier version of this section showed `job_scheduling().pool(pool_id).create_cron({target_function, cron_expression, ...})` — that shape does NOT exist (the equivalent Node SDK has no `pool()` accessor either; its `Jobpool` class only exposes `getJob`/`submitJob`/`deleteJob`). Do not generate it. The Python job-scheduling module's exact method names are unverified — prefer the REST API / Zoho MCP tools (`CatalystbyZoho_Create_Immediate_Job`, `CatalystbyZoho_Create_Cron_Job`), whose payloads are runtime-confirmed in `skills/catalyst-job-scheduling/references/job-scheduling-basics.md`.
 
-# job_meta defines WHAT to execute — jobpool_name (or jobpool_id) lives here, not at cron level
-job_meta = {
-    "job_name": "generate_report",       # alphanumeric + underscores only
-    "target_type": "Function",
-    "target_name": "generate_report",    # or use target_id
-    "jobpool_name": "ReportPool",         # or jobpool_id
-    "params": {"report_type": "daily_summary"}  # optional
-}
+Server-side semantics that apply regardless of language (all runtime-confirmed):
 
-# Calendar daily: fixed time each day — cron_detail carries the schedule, repetition_type: "daily"
-cron.create_cron({
-    "cron_name": "daily_report",
-    "cron_status": True,
-    "cron_type": "Calendar",
-    "cron_detail": {"hour": 9, "minute": 0, "second": 0, "repetition_type": "daily"},
-    "job_meta": job_meta
-})
-```
-
-> Cron shape mirrors the Node.js SDK's `job_meta` / `cron_detail` model — see `sdk-nodejs.md`. `cron_type` is one of `OneTime`, `Periodic`, `Calendar`, `CronExpression` (capitalized). The flat `target_function` / `cron_expression` shape is **not** valid.
+- `job_name`: 1–20 chars, alphanumeric + underscore.
+- Function targets must be **job-type** functions.
+- `time_of_execution` (OneTime crons): UNIX **seconds** — ms values silently schedule for year ~58000 and never fire.
+- `job_config.retry_interval`: **seconds**, 60–86400; `number_of_retries`: 0–10.
+- Cron types: `Periodic`, `OneTime`, `Calendar` (capital C), `CronExpression` (with top-level `cron_expression`).
 
 ---
 
@@ -224,7 +202,7 @@ cron.create_cron({
 ```python
 push_service = catalyst_app.pushnotification()
 
-push_service.send_notification({
+push_service.sendNotification({
     "subject": "New Update",
     "message": "A new feature has been released.",
     "recipients": ["user_id_1", "user_id_2"]
@@ -239,20 +217,20 @@ push_service.send_notification({
 zia_service = catalyst_app.zia()
 
 with open("document.png", "rb") as f:
-    ocr_result = zia_service.extract_optical_characters(f, {"language": "eng", "model_type": "OCR"})
+    ocr_result = zia_service.extractOpticalCharacters(f, {"language": "eng", "model_type": "OCR"})
 
-sentiment = zia_service.get_sentiment_analysis(["I love this!", "Terrible experience."])
-entities = zia_service.get_named_entity_recognition(["Zoho Corporation is in Chennai, India."])
-keywords = zia_service.get_keyword_extraction(["Catalyst is a serverless platform."])
-analytics = zia_service.get_all_text_analytics(["Zoho Catalyst makes development easy."])
+sentiment = zia_service.getSentimentAnalysis(["I love this!", "Terrible experience."])
+entities = zia_service.getNamedEntityRecognition(["Zoho Corporation is in Chennai, India."])
+keywords = zia_service.getKeywordExtraction(["Catalyst is a serverless platform."])
+analytics = zia_service.getAllTextAnalytics(["Zoho Catalyst makes development easy."])
 
 with open("image.jpg", "rb") as f:
-    moderation = zia_service.moderate_image(f)
-    faces = zia_service.detect_faces(f)
-    objects = zia_service.recognize_objects(f)
+    moderation = zia_service.moderateImage(f)
+    faces = zia_service.detectFaces(f)
+    objects = zia_service.recognizeObjects(f)
 
 with open("barcode.png", "rb") as f:
-    barcode = zia_service.scan_barcode(f)
+    barcode = zia_service.scanBarcode(f)
 ```
 
 ---

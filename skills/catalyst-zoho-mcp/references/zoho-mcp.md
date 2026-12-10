@@ -1,7 +1,5 @@
 > **Zoho MCP** lets AI assistants (Claude, GitHub Copilot, Cursor, etc.) manage Catalyst infrastructure
-> by invoking `CatalystbyZoho_*` operations through the `ZohoMCP_executeTool` meta-tool. No console
-> clicks or REST API calls needed. (The `CatalystbyZoho_*` names are never callable tools on their
-> own — see "How to Call Tools Correctly" below.)
+> by calling `CatalystbyZoho_*` tools directly. No console clicks or REST API calls needed.
 
 ---
 
@@ -11,22 +9,21 @@
 
 The Catalyst global MCP endpoint changes by data center. Use the URL that matches your Zoho account's DC.
 
-| DC | Region | Global MCP base URL |
+| DC | Region | Global MCP URL (full — use as-is, do not append anything) |
 |------|------|------|
-| US | United States | `https://catalyst.zohomcp.com` |
-| EU | Europe | `https://catalyst.zohomcp.eu` |
-| IN | India | `https://catalyst.zohomcp.in` |
-| AU | Australia | `https://catalyst.zohomcp.com.au` |
-| CA | Canada | `https://catalyst.zohomcp.ca` |
-| SA | Saudi Arabia | `https://catalyst.zohomcp.sa` |
-| JP | Japan | `https://catalyst.zohomcp.jp` |
-| UAE | United Arab Emirates | `https://catalyst.zohomcp.ae` |
+| US | United States | `https://catalyst.zohomcp.com/mcp/message` |
+| EU | Europe | `https://catalyst.zohomcp.eu/mcp/message` |
+| IN | India | `https://catalyst.zohomcp.in/mcp/message` |
+| AU | Australia | `https://catalyst.zohomcp.com.au/mcp/message` |
+| CA | Canada | `https://catalyst.zohomcp.ca/mcp/message` |
+| SA | Saudi Arabia | `https://catalyst.zohomcp.sa/mcp/message` |
+| JP | Japan | `https://catalyst.zohomcp.jp/mcp/message` |
+| UAE | United Arab Emirates | `https://catalyst.zohomcp.ae/mcp/message` |
 
-For MCP client configs, append `/mcp/message` to the base URL.
 
 **Step 2 — Add your DC-specific URL to your AI client:**
 
-Replace `<dc-base-url>` with your DC base URL from the table above.
+Replace `<dc-mcp-url>` with the full URL from the table above (it already ends in `/mcp/message` — do NOT append `/mcp/message` again; a doubled path fails to connect).
 
 **For Claude Desktop** — edit `claude_desktop_config.json`
 (macOS: `~/Library/Application Support/Claude/claude_desktop_config.json`
@@ -37,7 +34,7 @@ Windows: `%APPDATA%\Claude\claude_desktop_config.json`):
   "mcpServers": {
     "catalyst-by-zoho": {
       "type": "streamable-http",
-      "url": "<dc-base-url>/mcp/message"
+      "url": "<dc-mcp-url>"
     }
   }
 }
@@ -50,7 +47,7 @@ Windows: `%APPDATA%\Claude\claude_desktop_config.json`):
   "mcpServers": {
     "catalyst-by-zoho": {
       "type": "streamable-http",
-      "url": "<dc-base-url>/mcp/message"
+      "url": "<dc-mcp-url>"
     }
   }
 }
@@ -63,30 +60,18 @@ Windows: `%APPDATA%\Claude\claude_desktop_config.json`):
   "servers": {
     "catalyst-by-zoho": {
       "type": "http",
-      "url": "<dc-base-url>/mcp/message"
+      "url": "<dc-mcp-url>"
     }
   }
 }
 ```
 
-> **Using Claude Code?** Run `/switch-dc <region>` — it handles everything automatically.
-
 **Step 3 — Authorize:**
 Restart your AI client. It will open a browser window and prompt you to log in to your Zoho account and grant access. This happens once — the token is stored automatically by the client.
 
 **Step 4 — Verify:**
-Look for the `ZohoMCP_*` **meta-tools** in your client's tool list — `ZohoMCP_getSchema`,
-`ZohoMCP_executeTool`, `ZohoMCP_listTools`, `ZohoMCP_getFeatures`. Their presence means MCP is
-connected. (The `CatalystbyZoho_*` operations are *not* listed as tools — they are `tool_name`
-values you pass to `ZohoMCP_executeTool`.) Done.
+Look for `CatalystbyZoho_*` tools in your client's tool list. Done.
 
----
-
-## Pre-flight Sequence
-
-Before your first MCP tool call, complete the canonical **workspace readiness gate** once per session: `../../catalyst-basics/references/preflight.md`. It establishes org/project (from `.catalystrc` + a single `CatalystbyZoho_Get_Project_By_Id` reconciliation, or the `List_All_Organizations` → `List_All_Projects` fallback when `.catalystrc` is absent) and confirms access with `List_All_Tables` before DataStore work. Once it passes, trust it and operate freely — do not re-run it before every call.
-
----
 
 ## How to Call Tools Correctly
 
@@ -131,18 +116,33 @@ Tools with no required path variables (e.g. `List_All_Organizations`, `List_All_
 
 ## Available Tools
 
-The operations available depend on which Catalyst tools are configured in your Zoho MCP server. Each is invoked by passing its name as the `tool_name` argument to `ZohoMCP_executeTool` — the names below are those `tool_name` values, not tools that appear in your client's tool list. Confirmed operation names:
+The tools available depend on which Catalyst tools are configured in your Zoho MCP server. Confirmed tool names:
 
 | Tool | Description |
 |------|-------------|
 | `CatalystbyZoho_List_All_Organizations` | List all Zoho organizations the account has access to |
 | `CatalystbyZoho_List_All_Projects` | List all Catalyst projects in the organization |
 | `CatalystbyZoho_List_All_Tables` | List all Data Store tables in the project |
-| `CatalystbyZoho_List_All_Segments` | List all Cache segments in the project |
+| `CatalystbyZoho_List_Cache_Segments` | List all Cache segments in the project |
 | `CatalystbyZoho_List_All_Jobpools` | List all Job Scheduling pools in the project |
 | `CatalystbyZoho_Create_Job_Pool` | Create a new Job Scheduling pool |
+| `CatalystbyZoho_Create_Cron_Job` | Create a Job Scheduling cron (Periodic/Webhook) — see Common Patterns for the required webhook shape |
+| `CatalystbyZoho_List_All_Crons` | List all cron jobs — ⚠️ response includes webhook header secrets in cleartext, see note below |
+| `CatalystbyZoho_Get_Cron_Job_By_Id` | Get a single cron job — ⚠️ same header-secret exposure as `List_All_Crons` |
+| `CatalystbyZoho_Submit_Cron_Job` | Manually trigger a cron job — use as the smoke test after creating a webhook cron |
 
-For the full catalog of available operations, call `ZohoMCP_listTools` (or `ZohoMCP_getFeatures`) after connecting — these enumerate every `CatalystbyZoho_*` `tool_name` the server exposes. Do **not** expect the `CatalystbyZoho_*` names to appear in your AI client's visible tool list; only the `ZohoMCP_*` meta-tools appear there.
+| `CatalystbyZoho_List_All_Functions` | List all functions in the project — each entry includes the numeric `id` field |
+| `CatalystbyZoho_Get_Logs` | Fetch function execution logs — see usage note below |
+
+> ⚠️ **`CatalystbyZoho_Get_Logs` — `resource_list` requires the numeric function ID, not the function name.**
+> Call `CatalystbyZoho_List_All_Functions` first and use the `id` field (e.g. `"101341000000019004"`).
+> Passing the function name (e.g. `"api"`) returns `INVALID_INPUT: "For input string: \"api\""` — a leaked Java NumberFormatException, not a useful error.
+
+> ⚠️ **`CatalystbyZoho_List_All_Crons` and `CatalystbyZoho_Get_Cron_Job_By_Id` return webhook header secrets in cleartext** (e.g. a shared auth secret in `job_meta.headers`). Never echo the raw response into chat, issues, or logs.
+> - If a list/get is genuinely needed, surface only non-secret fields: `cron_name`, `id`, the `url` path, schedule, `cron_status`.
+> - Never place header secret values inside an MCP tool-call prompt either — read them from local app config at call time only.
+
+For the full catalog of available tools, check your AI client's tool list after connecting — all tools shown with the `CatalystbyZoho_` prefix are available to use.
 
 ---
 
@@ -163,7 +163,7 @@ When an AI agent needs to create or manage Catalyst infrastructure (tables, cach
 Need to create Catalyst infrastructure?
         │
         ▼
-Are the ZohoMCP_* meta-tools present in tool list?
+Are CatalystbyZoho_* tools visible in tool list?
         │
    YES──┘──NO
    │          │
@@ -189,36 +189,26 @@ tools      (see Setup section above)
 5. Click Create
 ```
 
-✅ **MCP (two calls — table, then its columns)**
-
-`Create_Table` takes only `table_name` + `table_scope`; columns are a **separate** `Create_Column` call (a batch array) against the new table's ID. Both go through `ZohoMCP_executeTool` with `projectId` + `Catalyst-org` + `Environment`.
-
+✅ **MCP (30 seconds)**
 ```javascript
-// 1) Create the table (no inline columns)
-ZohoMCP_executeTool({ body: {
-  tool_name: "CatalystbyZoho_Create_Table",
-  arguments: {
-    path_variables: { projectId: "<projectId>" },
-    headers: { "Catalyst-org": <orgId>, "Environment": "Development" },
-    body: { table_name: "Todos", table_scope: "GLOBAL" }
-  }
-}})
-
-// 2) Add columns in one batch, using the table id returned above
-ZohoMCP_executeTool({ body: {
-  tool_name: "CatalystbyZoho_Create_Column",
-  arguments: {
-    path_variables: { projectId: "<projectId>", id: "<tableId>" },
-    headers: { "Catalyst-org": <orgId>, "Environment": "Development" },
-    body: [
-      { column_name: "title", data_type: "text", is_mandatory: "true", audit_consent: "false" },
-      { column_name: "completed", data_type: "boolean", is_mandatory: "false", search_index_enabled: "false", default_value: "false", audit_consent: "false" }
-    ]
-  }
-}})
+// One tool call — everything automated
+CatalystbyZoho_Create_Table({
+  table_name: "Todos",
+  columns: [
+    { name: "title", data_type: "text", mandatory: true },
+    { name: "completed", data_type: "boolean", default_value: "false" }
+  ]
+})
 ```
 
-See `mcp-datastore.md` for the full column-type field rules.
+### Pre-flight Check for AI Agents
+
+Before instructing a user to open the Catalyst Console for any infrastructure task:
+
+1. Check if `CatalystbyZoho_*` tools are in the available tool list
+2. If YES → use the appropriate `CatalystbyZoho_*` tool directly
+3. If NO → load `references/zoho-mcp.md` and guide the user through MCP setup first
+4. Only after exhausting MCP options → provide manual Console instructions
 
 ---
 
@@ -228,7 +218,7 @@ See `mcp-datastore.md` for the full column-type field rules.
 
 > "Create a Tasks table with columns: Title (text, required), DueDate (date), Status (text), Priority (integer)"
 
-The AI calls `CatalystbyZoho_Create_Table` (name + scope), then `CatalystbyZoho_Create_Column` with the batch of column specs against the new table ID.
+The AI will call the appropriate `CatalystbyZoho_*` create-table tool with column specifications.
 
 ### Query data
 
@@ -253,13 +243,47 @@ The AI calls `CatalystbyZoho_List_All_Tables` then describes the schema.
 
 `jobpool_id` is a required field — there is no default or fallback. Job submission fails immediately if it is omitted.
 
+### Create a webhook cron job
+
+> "Set up a daily cron that calls my AppSail purge endpoint"
+
+**`job_name` limit is 20 characters** — stricter than, and separate from, the alphanumeric-plus-underscore rule for `Create_Immediate_Job`. `lantern_quarantine_purge` (24 chars) is rejected; `lantern_q_purge` (15 chars) works.
+
+**Use this exact shape — do not guess it from the old Cloud Scale "third-party URL cron" model.** Complete `CatalystbyZoho_Create_Cron_Job` body for a daily webhook cron (the `jobpool_id` must reference a **Webhook**-type pool from `CatalystbyZoho_List_All_Jobpools` — create one first if none exists):
+
+```json
+{
+  "cron_name": "daily_purge",
+  "cron_status": true,
+  "cron_execution_type": "pre-defined",
+  "cron_type": "Calendar",
+  "job_detail": { "hour": "2", "minute": "0", "second": "0", "repetition_type": "daily", "timezone": "Asia/Kolkata" },
+  "job_meta": {
+    "job_name": "daily_purge",
+    "source_type": "Cron",
+    "target_type": "Webhook",
+    "jobpool_id": "<webhookPoolId>",
+    "url": "https://your-app.example.com/internal/purge",
+    "request_method": "POST",
+    "request_body": "{\"action\":\"purge\"}",
+    "headers": { "X-App-Secret": "<read from local app config at call time — never hardcode or paste into the tool-call prompt>" }
+  }
+}
+```
+
+Guessing the legacy shape instead produces `jobpool Name and Id cannot be null`, timezone errors, or a bare `INTERNAL_SERVER_ERROR`.
+
+**The CLI cannot create or list crons.** `zcatalyst-cli` has no cron subcommands as of `1.27.0` (2026-07-15) — updating the CLI does not add this. MCP or Console only.
+
+**After creating, smoke-test with `CatalystbyZoho_Submit_Cron_Job`** and expect HTTP 200 from the webhook. Do not rely on `success_count` from a list call as a health signal for webhook jobs — it is not reliable.
+
 ---
 
 ## Common Errors
 
 | Error | Cause | Fix |
 |-------|-------|-----|
-| `ZohoMCP_*` meta-tools not showing | MCP server not connected or URL wrong | Verify URL in client config; restart client after saving. (The `CatalystbyZoho_*` names never appear in the tool list — only the `ZohoMCP_*` meta-tools do.) |
+| `CatalystbyZoho_*` tools not showing | MCP server not connected or URL wrong | Verify URL in client config; restart client after saving |
 | `PERMISSION_NEEDED` on table operations | Project context not set | Run `CatalystbyZoho_List_All_Organizations` → `List_All_Projects` first |
 | Operations applying to wrong project | Skipped pre-flight | Always run the org → project → verify sequence before any operation |
 | MCP server shows red/error *(Option B)* | Token expired or URL invalid | Regenerate the authenticated URL at mcp.zoho.com |
@@ -267,3 +291,6 @@ The AI calls `CatalystbyZoho_List_All_Tables` then describes the schema.
 | MCP targets wrong environment | Zoho MCP defaults to Development | Switch environment explicitly in the Zoho MCP console if production is needed (use caution) |
 | `INVALID_INPUT: job_name must contain only alphanumeric and underscore` on `CatalystbyZoho_Create_Immediate_Job` | `job_name` contains hyphens or spaces | Use underscores only — `doc_audit_run_1` not `doc-audit-run-1` |
 | Job submission fails with missing field error | `jobpool_id` not provided to `CatalystbyZoho_Create_Immediate_Job` | Call `CatalystbyZoho_List_All_Jobpools` first; if none exist, call `CatalystbyZoho_Create_Job_Pool` then use the returned ID |
+| `INVALID_INPUT` on `CatalystbyZoho_Create_Cron_Job` with a job_name under 25 characters | `job_name` exceeds the **20-character** limit for Cron jobs — stricter than Immediate Job's alphanumeric-only rule | Shorten to ≤20 characters, e.g. `lantern_q_purge` not `lantern_quarantine_purge` |
+| `jobpool Name and Id cannot be null`, a timezone error, or `INTERNAL_SERVER_ERROR` on `Create_Cron_Job` | Used the legacy Cloud Scale "third-party URL cron" shape instead of the current Webhook schema | Clone the shape from an existing working webhook cron: `jobpool_id` (Webhook pool), `target_type: "Webhook"`, `url`, `request_method`, `request_body`, `job_detail` |
+

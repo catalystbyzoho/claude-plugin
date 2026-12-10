@@ -25,7 +25,7 @@ await userMgmt.deleteUser(USER_ID);
 // Register a new user (sends invite email)
 const signupConfig = {
   platform_type: 'web',
-  zaid: 'YOUR_ZAID'  // Get from Settings → Environments
+  zaid: 'YOUR_ZAID'
 };
 const userConfig = {
   email_id: 'newuser@example.com',
@@ -87,13 +87,25 @@ await catalyst.auth.signUp({
   redirect_url: window.location.origin + '/'  // Root path for Slate
 });
 
-// Embedded login widget
+// redirect_url must be "/" for Slate (root path)
 catalyst.auth.signIn('login-container', {
-  login_redirect: window.location.origin + '/'  // Root path for Slate
+  redirect_url: '/'
 });
 
 // Logout
 catalyst.auth.signOut(window.location.origin);
+
+// ⚠️ Slate two-origin limitation:
+// signOut() only clears the frontend cookie. The Catalyst backend session
+// may persist because Slate and the backend run on different origins.
+// The SDK provides no cross-domain logout API. Workaround: use a
+// sessionStorage flag to return the UI to the login screen, and add an
+// honest comment in your code that the backend session is not invalidated.
+
+// Example workaround:
+catalyst.auth.signOut(window.location.origin);
+sessionStorage.setItem('signed_out', 'true');
+// NOTE: backend session persists — no SDK API exists for cross-domain invalidation
 ```
 
 **IMPORTANT:** Do NOT use `/app/` paths with Slate. Slate serves from root `/`, not `/app/`.
@@ -101,17 +113,38 @@ catalyst.auth.signOut(window.location.origin);
 ### Check if logged in
 
 ```javascript
-// isUserAuthenticated() returns a Promise: resolves with the user object
-// when logged in, rejects with 401 when not.
 try {
-  const user = await catalyst.auth.isUserAuthenticated();
-  // logged in — `user` holds the current user object
+  const result = await catalyst.auth.isUserAuthenticated();
+  // ⚠️ User is nested under result.content — NOT result directly
+  // result.content.email_id, result.content.user_id, result.content.first_name
+  // logged in
 } catch (err) {
   // not logged in (401)
 }
 ```
 
 **Embedded sign-in widget has no built-in signup flow.** `catalyst.auth.signIn("divId", config)` renders a login iframe only — there is no sign-up button inside it. For signup, build a custom form and call `catalyst.auth.signUp()`.
+
+> ⚠️ **`public_signup` is OFF by default.** After enabling auth via MCP or console, `public_signup` is `false`. Any call to `catalyst.auth.signUp()` will silently fail for new users until you enable it: Console → Authentication → Authentication Types → **Public Signup** toggle. There is no MCP tool to change this — must be done in the console.
+>
+> Pick the setting that fits the app:
+> - **App open to anyone** (consumer app, ready for users): enable Public Signup.
+> - **Only some people may join** (company emails, invited users, a waitlist): enable Public Signup **and** [Custom User Validation](https://docs.catalyst.zoho.com/en/cloud-scale/help/authentication/whitelisting/custom-user-validation/introduction/) — a Basic I/O function that approves or rejects each signup. It works only while Public Signup is on.
+> - **Still in development with real data, or no self-signup needed**: keep it off and add users from User Management.
+>
+> While Public Signup is on, anyone can create an account and read Global-scope Data Store tables, so scope tables to user or org first. See `../../catalyst-basics/references/secure-practices.md`.
+
+---
+
+## Finding ZAID Locally
+
+While `catalyst serve` is running, ZAID is readable from the local init script:
+
+```bash
+curl http://localhost:3000/__catalyst/sdk/init.js | grep -o 'zaid:"[^"]*"'
+```
+
+This only works during local development — use the console for production ZAID: Console → Authentication → App Settings → Application ID.
 
 ---
 
@@ -136,17 +169,28 @@ const res = await fetch('/server/my_api/execute', {
 
 By default, App Users have **Read-only** access. For Insert/Update/Delete:
 
-1. **Console (recommended):** Data Store → {Table} → Scopes and Permissions → App User → enable all operations
+1. **Console (recommended):** Data Store → {Table} → Permissions → App User → enable all operations
 2. **SDK:** Use `catalyst.initialize(req, { scope: 'admin' })` for data operations
 
 ---
 
-## ZAID (Zoho Application ID)
+## First App User — Create One Before Testing Auth
 
-- **Different in Development and Production** — the #1 source of auth issues on prod deploy
-- **Where:** Console → Settings → Environments → General tab
-- **Always pass as a string** (JavaScript loses precision on large integers)
-- Reconfigure social logins and redirect URIs with the **Production ZAID** after deployment
+**Every new Catalyst project has zero app users.** The console admin account is a project collaborator, not an app user. `getCurrentUser()` returns `null` for collaborators — auth will appear broken until at least one app user exists.
+
+### Step 1 — Get the App User role_id
+
+Call `CatalystbyZoho_List_All_Roles`. Every project has exactly two auto-created roles. Find the entry with `"is_default": true` — that is the App User role. Copy its `role_id` (it is project-specific and differs per project).
+
+### Step 2 — Add the first app user via MCP
+
+Call `CatalystbyZoho_Add_User` with:
+- `platform_type`: `"web"`
+- `redirect_url`: your Slate URL (e.g. `https://your-app.onslate.com/`)
+- `user_details.email_id`, `user_details.first_name`, `user_details.last_name`
+- `user_details.role_id`: value from Step 1 — **required**, omitting it is a validation error
+
+> The user receives an invite email and must click the confirmation link before `isUserAuthenticated()` will return a valid session. Pending-confirmation accounts are rejected at login.
 
 ---
 
@@ -167,9 +211,18 @@ if (!currentUser || !currentUser.user_id) {
 
 The Catalyst gateway strips the `Authorization` header after validation and injects `x-zc-*` internal headers. Do not read `req.headers['authorization']` — it will be `undefined`. The SDK reads `x-zc-*` headers automatically via `catalyst.initialize(req)`.
 
-### ZAID mismatch between environments
+### Session cookies don't cross Catalyst service domains
 
-Production ZAID differs from Development ZAID. This is the #1 cause of auth failures after prod deploy. Always use environment variables for ZAIDs.
+Functions (`*.catalystserverless.com`), AppSail (`*.catalystappsail.com`), and Slate (`*.onslate.com`) live on separate domains — a session cookie set by a login function will not authenticate requests to an AppSail or Slate app. Host the auth flow on the same origin as the app, use domain mapping to unify domains, or use server-side token exchange. (See the catalyst-appsail skill for the full domain table.)
+
+### Development environment user limit
+
+The Development environment allows a **maximum of 25 app users**. Plan Production deployment for anything beyond that — after deploying to production, there is no user-count restriction.
+
+### Custom session setup gotchas
+
+- If multiple functions share a session cookie, the signing secret (e.g. `SESSION_SECRET`) must be **identical** across all of them — a mismatched secret in one function invalidates sessions it didn't create.
+- For external/portal auth flows, the accounts portal base URL is configured via SDK initialization options (`accountsPortalBaseURL` / `setAccountsPortalBaseURL('https://accounts.zohoportal.com')`) — configure it there rather than relying on ambient environment variables.
 
 ### `Authorization: Bearer` intercepted before handler
 
@@ -192,6 +245,10 @@ catalyst.auth.signOut(window.location.origin);
 catalyst.auth.signOut(window.location.origin + '/app/index.html');
 ```
 
+### `signOut()` appears to work but user can still access protected routes
+
+Slate two-origin: `signOut()` clears frontend cookie only; backend session persists. Use a sessionStorage flag + redirect for UI-side logout. No full cross-domain logout is available in the current SDK.
+
 ---
 
 ## Embedded Auth on Slate (Non-Legacy Hosting)
@@ -202,19 +259,24 @@ For **Slate apps**, authentication redirects must NOT include `/app/` path:
 
 ```javascript
 // ✅ CORRECT for Slate
+// ZAID: Console → Authentication → App Settings → Application ID (no MCP tool returns it)
 await catalyst.auth.signUp({
   first_name: firstName,
   last_name: lastName,
   email_id: email,
   platform_type: 'web',
-  zaid: ZAID,
+  // zaid: optional in Slate embedded flow (injected via /__catalyst/sdk/init.js)
+  // required if you are running outside of catalyst serve or in a legacy setup
+  zaid: 'YOUR_ZAID',
   redirect_url: window.location.origin + '/'  // Root path
 });
 
-// Embedded login widget
+// redirect_url must be "/" for Slate (root path)
 catalyst.auth.signIn('login-container', {
-  login_redirect: window.location.origin + '/'  // Root path
+  redirect_url: '/'
 });
+/* Required CSS — Catalyst injects an iframe with no default height; it renders invisible without this */
+/* #login-container iframe { width: 100% !important; height: 500px !important; border: none !important; } */
 ```
 
 ```javascript
@@ -223,6 +285,17 @@ redirect_url: window.location.origin + '/app/index.html'  // 404 on Slate
 ```
 
 ### SDK Initialization Order (Critical)
+
+Two scripts are required, in this exact order:
+
+```html
+<!-- 1. Main Catalyst CDN bundle — MUST come first; init.js depends on globals it sets -->
+<script src="https://static.zohocdn.com/catalyst/sdk/js/4.6.1/catalystWebSDK.js"></script>
+<!-- 2. Project-specific init -->
+<script src="/__catalyst/sdk/init.js"></script>
+```
+
+Without `catalystWebSDK.js`, `init.js` crashes immediately with `Uncaught ReferenceError: I18N is not defined` and `window.catalyst` is never set.
 
 The `/__catalyst/sdk/init.js` script must load BEFORE your app calls `catalyst.auth` methods. Poll for SDK availability:
 
@@ -233,7 +306,7 @@ useEffect(() => {
     if (sdk?.auth?.signIn) {
       clearInterval(checkSDK);
       sdk.auth.signIn('login-container', {
-        login_redirect: window.location.origin + '/'
+        redirect_url: '/'
       });
     }
   }, 100);
@@ -242,24 +315,10 @@ useEffect(() => {
 }, []);
 ```
 
-### ZAID Environment Differences
-
-**Critical:** ZAID differs between Development and Production. For Slate apps, set ZAID as build-time environment variable:
-
-```bash
-# .env.development
-VITE_CATALYST_ZAID=dev_zaid_value
-
-# .env.production  
-VITE_CATALYST_ZAID=prod_zaid_value
-```
-
-Rebuild when promoting to production: `npm run build && catalyst deploy slate <name> -ni`
-
 ### Common Error: PATTERN_NOT_MATCHED
 
 If you see this error after authentication, the SDK is redirecting to a path that doesn't exist in your router. Common causes:
 
 1. **SDK redirecting to `/app/`** → Add `/app/*` catch-all route (see catalyst-slate skill)
-2. **`client-package.json` has `login_redirect` without leading `/`** → Change to `"/"`
+2. **`client-package.json` has `redirect_url` without leading `/`** → Change to `"/"`
 3. **Console Authentication Type still set to Hosted** → Change to Embedded
